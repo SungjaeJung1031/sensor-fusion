@@ -7,6 +7,7 @@ the [Scientific Computing](https://sungjaejung1031.github.io/blog/scientific-com
 |---|---|---|
 | 1. One car, one dimension | [`range_filter.hpp`](include/fusion/range_filter.hpp), [`lead_car.cpp`](apps/lead_car.cpp) | [The Kalman filter on real radar data](https://sungjaejung1031.github.io/blog/scientific-computing/kalman-filter-1d) |
 | 2. One car on the ground, one moving radar | [`car_tracker.hpp`](include/fusion/car_tracker.hpp), [`radar_tracker.cpp`](apps/radar_tracker.cpp) | [Tracking a car with one radar](https://sungjaejung1031.github.io/blog/scientific-computing/kalman-filter-radar) |
+| 3. One car, five radars | [`car_tracker.hpp`](include/fusion/car_tracker.hpp), [`five_radars.cpp`](apps/five_radars.cpp) | [Combining five radars](https://sungjaejung1031.github.io/blog/scientific-computing/kalman-filter-five-radars) |
 
 ## Build and test
 
@@ -31,6 +32,10 @@ python3 tools/birds_eye_view.py /path/to/nuscenes data/trace.csv data/   # SVG f
 python3 tools/extract_tracking.py /path/to/nuscenes data/tracking.csv
 build/radar_tracker data/tracking.csv data/tracking_trace.csv
 python3 tools/tracking_view.py data/tracking.csv data/tracking_trace.csv data/track.json
+
+python3 tools/extract_passing_car.py /path/to/nuscenes data/passing_car.csv
+build/five_radars data/passing_car.csv data/passing_trace.csv
+python3 tools/passing_view.py data/passing_car.csv data/passing_trace.csv data/passing.json
 ```
 
 ## License

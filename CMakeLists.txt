@@ -24,3 +24,5 @@ add_test(NAME range_filter COMMAND range_filter_test)
 add_program(radar_tracker apps/radar_tracker.cpp)
 add_program(car_tracker_test tests/car_tracker_test.cpp)
 add_test(NAME car_tracker COMMAND car_tracker_test)
+
+add_program(five_radars apps/five_radars.cpp)

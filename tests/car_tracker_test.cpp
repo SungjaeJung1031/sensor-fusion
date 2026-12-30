@@ -99,7 +99,36 @@ void sigmas_are_honest() {
   }
 }
 
+// The velocity of a mounted radar must match how its place changes while the own car turns.
+void mounted_radar() {
+  const Mount mount{-0.56, 0.63, 3.0};
+  const auto own = [](double t) {  // a circle with a radius of 20 m at 8 m/s
+    const double turn = 8.0 / 20, yaw = 0.3 + turn * t;
+    return OwnPose{20 * std::sin(yaw), -20 * std::cos(yaw), yaw, 8 * std::cos(yaw), 8 * std::sin(yaw), turn};
+  };
+  const RadarPose now = radar_pose(own(1), mount), a = radar_pose(own(1 - 1e-5), mount), b = radar_pose(own(1 + 1e-5), mount);
+  CHECK(near(now.vx, (b.x - a.x) / 2e-5, 1e-6));
+  CHECK(near(now.vy, (b.y - a.y) / 2e-5, 1e-6));
+  CHECK(near(now.yaw, own(1).yaw + 3.0, 1e-12));
+}
+
+void gate_skips_what_cannot_be() {
+  CarTracker f(20, 0, {}, kAccel);
+  for (int i = 0; i < 20; ++i) {
+    f.predict(kDt);
+    CHECK(f.update_range(20, kRange, {}, 4));
+    CHECK(f.update_rate(0.1, kRate, {}, 4));
+  }
+  const Vec4 before = f.state();
+  CHECK(!f.update_rate(0.1 - 29, kRate, {}, 4));  // wrapped around
+  CHECK(f.state() == before);
+  CHECK(f.update_rate(0.1 - 29, kRate, {}));      // no gate: accepted
+  CHECK(f.state()[2] < -2);
+}
+
 int main() {
+  mounted_radar();
+  gate_skips_what_cannot_be();
   slopes();
   angles_wrap();
   straight_ahead_is_part_one();
