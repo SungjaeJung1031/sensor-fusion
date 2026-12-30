@@ -69,6 +69,14 @@ inline Expected expected_rate(const Vec4& s, const RadarPose& radar) {
   return {rate, {(wx - rate * ux) / r, (wy - rate * uy) / r, ux, uy}};
 }
 
+// How well measurements fit: the squared innovations in sigmas, added up, and the logarithm of the
+// variances that were expected. Small means a good fit.
+struct Fit {
+  double surprise = 0;
+  double log_volume = 0;
+  int measurements = 0;
+};
+
 constexpr double kNoGate = std::numeric_limits<double>::infinity();
 
 class CarTracker {
@@ -112,6 +120,13 @@ class CarTracker {
     return correct(measured - e.value, e.slope, sigma, gate);
   }
 
+  // The fit of all updates since the last call.
+  Fit take_fit() {
+    const Fit f = fit_;
+    fit_ = {};
+    return f;
+  }
+
   const Vec4& state() const { return state_; }
   const Mat4& covariance() const { return p_; }
 
@@ -124,6 +139,9 @@ class CarTracker {
     double s = sigma * sigma;
     for (int i = 0; i < 4; ++i) s += slope[i] * ph[i];
     if (std::abs(innovation) > gate * std::sqrt(s)) return false;
+    fit_.surprise += innovation * innovation / s;
+    fit_.log_volume += std::log(s);
+    ++fit_.measurements;
 
     for (int i = 0; i < 4; ++i) state_[i] += ph[i] / s * innovation;
     for (int i = 0; i < 4; ++i)
@@ -134,4 +152,5 @@ class CarTracker {
   Vec4 state_{};
   Mat4 p_{};
   double accel_sigma_;
+  Fit fit_;
 };
