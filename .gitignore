@@ -1,0 +1,8 @@
+build*/
+.cache/
+.vscode/
+.idea/
+__pycache__/
+# Derived from nuScenes: not redistributed here. See README.
+data/*
+!data/.gitkeep

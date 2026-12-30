@@ -1,0 +1,40 @@
+# sensor-fusion
+
+Kalman filters and tracking in plain C++20, tried on real automotive radar data. Companion code for
+the [Scientific Computing](https://sungjaejung1031.github.io/blog/scientific-computing/) posts.
+
+| Part | Code | Post |
+|---|---|---|
+| 1. One car, one dimension | [`range_filter.hpp`](include/fusion/range_filter.hpp), [`lead_car.cpp`](apps/lead_car.cpp) | [The Kalman filter on real radar data](https://sungjaejung1031.github.io/blog/scientific-computing/kalman-filter-1d) |
+
+## Build and test
+
+```sh
+cmake -S . -B build
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+The tests use simulated drives, so they need no data.
+
+## Run it on nuScenes
+
+The dataset isn't included. Create an account on [nuscenes.org](https://www.nuscenes.org/download),
+accept the terms, download **Mini (v1.0-mini)** and unpack it. Then:
+
+```sh
+python3 tools/extract_lead_car.py /path/to/nuscenes data/lead_car.csv   # needs numpy
+build/lead_car data/lead_car.csv data/trace.csv
+python3 tools/birds_eye_view.py /path/to/nuscenes data/trace.csv data/   # SVG files and animation data
+```
+
+## License
+
+The code is under the [MIT License](LICENSE). The nuScenes data is not: it's licensed
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) with
+[additional terms](https://www.nuscenes.org/terms-of-use), for non-commercial use, and that covers the
+CSV files and drawings the tools make from it.
+
+> H. Caesar et al., "nuScenes: A multimodal dataset for autonomous driving", CVPR 2020.
+
+This project isn't affiliated with or endorsed by the nuScenes authors.
