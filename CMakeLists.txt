@@ -20,3 +20,7 @@ add_program(lead_car apps/lead_car.cpp)
 # Simulated data only: the tests don't need nuScenes.
 add_program(range_filter_test tests/range_filter_test.cpp)
 add_test(NAME range_filter COMMAND range_filter_test)
+
+add_program(radar_tracker apps/radar_tracker.cpp)
+add_program(car_tracker_test tests/car_tracker_test.cpp)
+add_test(NAME car_tracker COMMAND car_tracker_test)

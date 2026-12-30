@@ -6,6 +6,7 @@ the [Scientific Computing](https://sungjaejung1031.github.io/blog/scientific-com
 | Part | Code | Post |
 |---|---|---|
 | 1. One car, one dimension | [`range_filter.hpp`](include/fusion/range_filter.hpp), [`lead_car.cpp`](apps/lead_car.cpp) | [The Kalman filter on real radar data](https://sungjaejung1031.github.io/blog/scientific-computing/kalman-filter-1d) |
+| 2. One car on the ground, one moving radar | [`car_tracker.hpp`](include/fusion/car_tracker.hpp), [`radar_tracker.cpp`](apps/radar_tracker.cpp) | [Tracking a car with one radar](https://sungjaejung1031.github.io/blog/scientific-computing/kalman-filter-radar) |
 
 ## Build and test
 
@@ -26,6 +27,10 @@ accept the terms, download **Mini (v1.0-mini)** and unpack it. Then:
 python3 tools/extract_lead_car.py /path/to/nuscenes data/lead_car.csv   # needs numpy
 build/lead_car data/lead_car.csv data/trace.csv
 python3 tools/birds_eye_view.py /path/to/nuscenes data/trace.csv data/   # SVG files and animation data
+
+python3 tools/extract_tracking.py /path/to/nuscenes data/tracking.csv
+build/radar_tracker data/tracking.csv data/tracking_trace.csv
+python3 tools/tracking_view.py data/tracking.csv data/tracking_trace.csv data/track.json
 ```
 
 ## License
