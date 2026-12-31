@@ -16,6 +16,14 @@ struct Detection {
   int returns = 1;
 };
 
+// One car in a photo.
+struct Sighting {
+  double direction;   // rad, on the ground, from the camera to the middle of the box
+  double half_width;  // rad
+  double distance;    // m, from the lower edge of the box: rough
+  bool cut;           // the car reaches the left or right edge of the photo, so its middle is unknown
+};
+
 // How fast the reflecting thing itself moves along the line of sight: the measured rate without the
 // part that comes from the radar's own motion. Zero for everything that stands still.
 inline double ground_speed(const Detection& d, const RadarPose& radar) {
@@ -43,6 +51,24 @@ struct TrackingSettings {
   double merge_speed = 2.0;     // m/s
   double min_speed = 1.5;       // m/s: slower tracks aren't reported as moving
   bool hungarian = true;        // false: greedy
+
+  // For photos. Without any, nothing here changes the tracking except `hold`.
+  double sight_angle_sigma = 0.006;     // rad
+  double sight_side_sigma = 0.6;        // m: the middle of the box isn't exactly the middle of the car
+  double distance_sigma = 0.3;          // of the distance: a slope or a hidden wheel changes it a lot
+  double max_surprise_sight = 9.2;      // of direction and distance
+  bool camera_steers = true;            // directions correct the filters
+  bool camera_starts = false;           // a sighting that nobody claims starts a track
+  bool ambiguous_needs_camera = false;  // ambiguous returns only continue tracks that a camera sees
+  double sees_now = 0.3;                // s since the last photo with the car
+  double radar_is_old = 0.3;            // s without radar: from then on, the distance from the photo is used
+  int confirm_scans = 20;               // radar detections of any kind, if a camera sees the car as well
+  double sure_speed = 5;                // sigmas above zero, for tracks without enough clear Doppler
+  int enough_alone = 0;                 // clear detections: with fewer, a camera must have seen the car ...
+  double witness_time = 1.0;            // ... in this time, in s
+  double hold = kNoGate;                // s without radar, until a track isn't reported anymore
+  double carry = 0;                     // the same while a camera sees the car, if it's a well-known one:
+  int well_known = 20;                  // clear detections
 };
 
 // Returns close to each other and equally fast are one thing. The nearest one stands for the group.
@@ -81,6 +107,10 @@ struct Track {
   double born, seen;  // s
   int detections = 1;  // with a usable rate
   bool confirmed = false;
+  int scans = 1;        // with any radar detection
+  int photos = 0;       // in which a camera saw it
+  double photo = -1e9;  // s, the time of the last one
+  double radar = -1e9;  // s, the time of the last radar detection
 };
 
 class MultiTracker {
@@ -103,8 +133,10 @@ class MultiTracker {
       if (partner[i] < 0) continue;
       Track& track = tracks_[i];
       update(track.filter, found[partner[i]], radar);
-      track.seen = t;
-      if (found[partner[i]].clear && ++track.detections >= set_.confirm_after) track.confirmed = true;
+      track.seen = track.radar = t;
+      ++track.scans;
+      if (found[partner[i]].clear) ++track.detections;
+      confirm(track);
       used[partner[i]] = 1;
     }
 
@@ -115,21 +147,75 @@ class MultiTracker {
       CarTracker filter(d.range + set_.to_center, d.angle, radar, set_.accel_sigma);
       filter.update_rate(d.rate, set_.rate_sigma, radar);
       tracks_.push_back({next_id_++, filter, t, t});
+      tracks_.back().radar = t;
     }
-    std::erase_if(tracks_, [&](const Track& track) {
-      return t - track.seen > (track.confirmed ? set_.drop_after : set_.drop_new_after);
-    });
-    merge();
+    clean(t);
+  }
+
+  // The cars in one photo. place is where the camera was. Returns the track of each car, or 0.
+  std::vector<int> add_photo(double t, double place_x, double place_y, const std::vector<Sighting>& seen) {
+    for (Track& track : tracks_) track.filter.predict(t - t_);
+    t_ = t;
+    const RadarPose camera{place_x, place_y};  // directions are already on the ground
+
+    std::vector<std::vector<double>> cost(tracks_.size(), std::vector<double>(seen.size(), kImpossible));
+    for (std::size_t i = 0; i < tracks_.size(); ++i)
+      for (std::size_t j = 0; j < seen.size(); ++j) cost[i][j] = sight_cost(tracks_[i], seen[j], camera);
+    const std::vector<int> partner = assign(cost);
+
+    std::vector<int> owner(seen.size(), 0);
+    for (std::size_t i = 0; i < partner.size(); ++i) {
+      if (partner[i] < 0) continue;
+      Track& track = tracks_[i];
+      if (set_.camera_steers) update(track.filter, seen[partner[i]], camera, t - track.radar > set_.radar_is_old);
+      track.seen = track.photo = t;
+      ++track.photos;
+      confirm(track);
+      owner[partner[i]] = track.id;
+    }
+    for (std::size_t j = 0; j < seen.size(); ++j) {
+      if (owner[j] != 0 || seen[j].cut || !set_.camera_starts) continue;
+      owner[j] = next_id_;
+      Track track{next_id_++, CarTracker(seen[j].distance, seen[j].direction, camera, set_.accel_sigma), t, t, 0};
+      track.filter.blur_along(seen[j].direction, set_.distance_sigma * seen[j].distance);
+      track.photos = 1;
+      track.scans = 0;
+      track.photo = t;
+      tracks_.push_back(track);
+    }
+    clean(t);
+    return owner;
   }
 
   const std::vector<Track>& tracks() const { return tracks_; }
 
   // The tracks worth telling others about: confirmed and moving.
   bool reported(const Track& track) const {
-    return track.confirmed && std::hypot(track.filter.state()[2], track.filter.state()[3]) > set_.min_speed;
+    const double speed = std::hypot(track.filter.state()[2], track.filter.state()[3]);
+    if (!track.confirmed || speed <= set_.min_speed) return false;
+
+    // A radar also sees cars in reflections. Until it has seen enough, it needs a witness.
+    if (track.detections < set_.enough_alone && t_ - track.photo > set_.witness_time) return false;
+
+    // Without radar, the distance is a guess. A camera can carry a well-known car for a while.
+    const bool carried = track.detections >= set_.well_known && t_ - track.photo < set_.sees_now;
+    if (t_ - track.radar > (carried ? std::max(set_.carry, set_.hold) : set_.hold)) return false;
+
+    return track.detections >= set_.confirm_after || speed > set_.sure_speed * track.filter.speed_sigma();
   }
 
  private:
+  void confirm(Track& track) const {
+    if (track.detections >= set_.confirm_after || (track.photos >= 3 && track.scans >= set_.confirm_scans)) track.confirmed = true;
+  }
+
+  void clean(double t) {
+    std::erase_if(tracks_, [&](const Track& track) {
+      return t - track.seen > (track.confirmed ? set_.drop_after : set_.drop_new_after);
+    });
+    merge();
+  }
+
   // Large cars reflect at several places and get several tracks. Keep the one with more detections.
   void merge() {
     std::erase_if(tracks_, [&](const Track& a) {
@@ -149,8 +235,25 @@ class MultiTracker {
     if (d.clear) filter.update_rate(d.rate, set_.rate_sigma, radar);
   }
 
+  // The distance only matters as long as no radar has measured a better one.
+  void update(CarTracker& filter, const Sighting& s, const RadarPose& camera, bool with_distance) const {
+    const double range = expected_range(filter.state(), camera).value;
+    const double sigma = std::hypot(set_.sight_angle_sigma, set_.sight_side_sigma / std::max(range, 3.0));
+    filter.update_angle(s.direction, s.cut ? std::max(sigma, s.half_width) : sigma, camera);
+    if (with_distance && !s.cut) filter.update_range(s.distance, set_.distance_sigma * s.distance, camera);
+  }
+
+  double sight_cost(const Track& track, const Sighting& s, const RadarPose& camera) const {
+    CarTracker copy = track.filter;
+    copy.take_fit();
+    update(copy, s, camera, true);
+    const Fit fit = copy.take_fit();
+    return fit.surprise > set_.max_surprise_sight ? kImpossible : fit.surprise + fit.log_volume;
+  }
+
   // Try the update on a copy of the filter, and see how surprised it is.
   double pair_cost(const Track& track, const Detection& d, const RadarPose& radar) const {
+    if (!d.clear && set_.ambiguous_needs_camera && t_ - track.photo > set_.sees_now) return kImpossible;
     CarTracker copy = track.filter;
     copy.take_fit();
     update(copy, d, radar);

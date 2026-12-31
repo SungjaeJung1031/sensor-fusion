@@ -11,6 +11,7 @@ the [Scientific Computing](https://sungjaejung1031.github.io/blog/scientific-com
 | 3. One car, five radars | [`car_tracker.hpp`](include/fusion/car_tracker.hpp), [`five_radars.cpp`](apps/five_radars.cpp) | [Combining five radars](https://sungjaejung1031.github.io/blog/scientific-computing/kalman-filter-five-radars) |
 | 4. Many cars | [`multi_tracker.hpp`](include/fusion/multi_tracker.hpp), [`assignment.hpp`](include/fusion/assignment.hpp), [`many_cars.cpp`](apps/many_cars.cpp) | [Tracking many cars at once](https://sungjaejung1031.github.io/blog/scientific-computing/kalman-filter-many-cars) |
 | 5. Cars in photos | [`car_detector.hpp`](include/fusion/car_detector.hpp), [`find_cars.cpp`](apps/find_cars.cpp), [`judge_cars.cpp`](apps/judge_cars.cpp) | [Finding cars in camera images](https://sungjaejung1031.github.io/blog/scientific-computing/finding-cars-in-images) |
+| 6. Radar and cameras | [`multi_tracker.hpp`](include/fusion/multi_tracker.hpp), [`fuse_camera.cpp`](apps/fuse_camera.cpp) | [Radar and cameras in one Kalman filter](https://sungjaejung1031.github.io/blog/scientific-computing/radar-camera-fusion) |
 
 ## Build and test
 
@@ -67,6 +68,18 @@ python3 tools/extract_images.py /path/to/nuscenes data
 build/find_cars yolox_s.onnx /path/to/nuscenes data/images.csv data/found.csv   # --two-views for the left and right half
 build/judge_cars data/images.csv data/image_boxes.csv data/found.csv --list data/cars.csv
 python3 tools/camera_fills_gaps.py /path/to/nuscenes data 0.39 scene-1077 data/many_trace.csv   # compared with the radars
+```
+
+## Combine radar and cameras
+
+This needs the cars in all photos, not only in the annotated ones. List the other photos in the same form, for example:
+
+```sh
+(echo image,file; cd /path/to/nuscenes; find sweeps/CAM_* -name "*.jpg" | sort | awk '{print NR-1","$0}') > data/sweeps.csv
+build/find_cars yolox_s.onnx /path/to/nuscenes data/sweeps.csv data/found_sweeps.csv
+python3 tools/extract_sightings.py /path/to/nuscenes data/scenes data/images.csv data/found.csv data/sweeps.csv data/found_sweeps.csv
+build/fuse_camera data/scenes scene-1077 --trace data/fused_trace.csv
+python3 tools/fused_view.py /path/to/nuscenes data scene-1077 data/film   # needs Pillow and ffmpeg
 ```
 
 ## License

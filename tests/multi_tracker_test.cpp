@@ -111,7 +111,70 @@ void two_cars_and_noise() {
   CHECK(tracker.tracks().empty());  // gone after a second without detections
 }
 
+// A car passes the own car, and the radars lose it for 0.9 s on the way. A camera sees it all the time.
+// At the same time, a radar tracks a ghost that no camera sees.
+struct Passing {
+  std::set<int> ids;
+  int ghosts = 0, reported_in_gap = 0;
+};
+
+Passing pass(const TrackingSettings& set, bool with_camera) {
+  std::mt19937_64 rng(5);
+  std::normal_distribution<double> unit;
+  MultiTracker tracker(set);
+  Passing result;
+  for (int i = 0; i < 100; ++i) {
+    const double t = 0.075 * i;
+    const Vec4 car{40 - 12 * t, -8, -12, 0}, ghost{30, 25 - 5 * t, 0, -5};
+    const auto measure = [&](const Vec4& c) {
+      return Detection{expected_range(c, {}).value - 1.4 + 0.3 * unit(rng), expected_angle(c, {}).value + 0.01 * unit(rng),
+                       expected_rate(c, {}).value + 0.2 * unit(rng), true};
+    };
+    const bool gap = t > 2.9 && t < 3.8;
+    std::vector<Detection> found;
+    if (!gap) found.push_back(measure(car));
+    if (i < 35) found.push_back(measure(ghost));
+    if (with_camera)
+      tracker.add_photo(t, 0, 0, {{expected_angle(car, {}).value + 0.005 * unit(rng), 0.05, expected_range(car, {}).value * 1.2, false}});
+    tracker.add_scan(t, {}, found);
+    for (const Track& track : tracker.tracks()) {
+      if (!tracker.reported(track)) continue;
+      const Vec4& s = track.filter.state();
+      if (std::hypot(s[0] - car[0], s[1] - car[1]) < 3) result.ids.insert(track.id), result.reported_in_gap += gap;
+      if (std::hypot(s[0] - ghost[0], s[1] - ghost[1]) < 3) ++result.ghosts;
+    }
+  }
+  return result;
+}
+
+void cameras() {
+  TrackingSettings set;
+  set.hold = 0.5;
+  const Passing radar = pass(set, false);
+  set.enough_alone = 40;
+  set.carry = 1.0;
+  const Passing both = pass(set, true);
+  CHECK(radar.ghosts > 10 && both.ghosts == 0);              // no witness, no track
+  CHECK(both.ids.size() == 1);                               // the car keeps its number
+  CHECK(both.reported_in_gap > radar.reported_in_gap + 3);   // and is carried through the gap
+}
+
+// An ambiguous return continues a track only if a camera has just seen the car.
+void ambiguous_returns_need_a_camera() {
+  for (const bool seen : {false, true}) {
+    TrackingSettings set;
+    set.ambiguous_needs_camera = true;
+    MultiTracker tracker(set);
+    tracker.add_scan(0, {}, {{20, 0, 0, true}});
+    if (seen) tracker.add_photo(0.05, 0, 0, {{0, 0.04, 21, false}});
+    tracker.add_scan(0.075, {}, {{20, 0, 0, false}});
+    CHECK(tracker.tracks().size() == 1 && tracker.tracks()[0].scans == (seen ? 2 : 1));
+  }
+}
+
 int main() {
+  cameras();
+  ambiguous_returns_need_a_camera();
   pairing();
   grouping();
   standing_things_have_no_ground_speed();

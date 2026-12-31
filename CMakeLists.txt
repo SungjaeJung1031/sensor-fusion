@@ -32,6 +32,7 @@ add_test(NAME car_tracker COMMAND car_tracker_test)
 add_program(five_radars apps/five_radars.cpp)
 
 add_program(many_cars apps/many_cars.cpp)
+add_program(fuse_camera apps/fuse_camera.cpp)
 add_program(multi_tracker_test tests/multi_tracker_test.cpp)
 add_test(NAME multi_tracker COMMAND multi_tracker_test)
 

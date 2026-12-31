@@ -57,7 +57,7 @@ def rectangle(annotation, pose, mount):
 
 
 class Photos:
-    def __init__(self, root):
+    def __init__(self, root, key_frames_only=True):
         def table(name):
             return {r["token"]: r for r in json.loads((root / "v1.0-mini" / f"{name}.json").read_text())}
 
@@ -69,7 +69,8 @@ class Photos:
         self.boxes = {}
         for a in table("sample_annotation").values():
             self.boxes.setdefault(a["sample_token"], []).append(a)
-        self.photos = [d for d in table("sample_data").values() if d["is_key_frame"] and d["fileformat"] == "jpg"]
+        self.data = list(table("sample_data").values())
+        self.photos = [d for d in self.data if d["fileformat"] == "jpg" and (d["is_key_frame"] or not key_frames_only)]
         self.photos.sort(key=lambda d: (self.scene(d), d["timestamp"]))
 
     def scene(self, d):

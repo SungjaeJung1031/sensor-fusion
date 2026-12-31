@@ -120,6 +120,23 @@ class CarTracker {
     return correct(measured - e.value, e.slope, sigma, gate);
   }
 
+  // Makes the position uncertain along one direction: the distance is known only roughly.
+  void blur_along(double direction, double sigma) {
+    const double u[] = {std::cos(direction), std::sin(direction)};
+    for (int i = 0; i < 2; ++i)
+      for (int j = 0; j < 2; ++j) p_[i][j] += sigma * sigma * u[i] * u[j];
+  }
+
+  // The uncertainty of the speed, along the direction of motion.
+  double speed_sigma() const {
+    const double v2 = state_[2] * state_[2] + state_[3] * state_[3];
+    if (v2 == 0) return std::sqrt(p_[2][2]);
+    double sum = 0;
+    for (int i = 0; i < 2; ++i)
+      for (int j = 0; j < 2; ++j) sum += state_[2 + i] * p_[2 + i][2 + j] * state_[2 + j];
+    return std::sqrt(sum / v2);
+  }
+
   // The fit of all updates since the last call.
   Fit take_fit() {
     const Fit f = fit_;
