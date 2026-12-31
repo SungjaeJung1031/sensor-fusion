@@ -69,6 +69,15 @@ inline Expected expected_rate(const Vec4& s, const RadarPose& radar) {
   return {rate, {(wx - rate * ux) / r, (wy - rate * uy) / r, ux, uy}};
 }
 
+// How fast the picture of the car grows, in 1/s: minus the rate divided by the range.
+inline Expected expected_growth(const Vec4& s, const RadarPose& camera) {
+  const Expected range = expected_range(s, camera), rate = expected_rate(s, camera);
+  Expected growth{-rate.value / range.value, {}};
+  for (int i = 0; i < 4; ++i)
+    growth.slope[i] = -(rate.slope[i] * range.value - rate.value * range.slope[i]) / (range.value * range.value);
+  return growth;
+}
+
 // How well measurements fit: the squared innovations in sigmas, added up, and the logarithm of the
 // variances that were expected. Small means a good fit.
 struct Fit {
@@ -117,6 +126,11 @@ class CarTracker {
   }
   bool update_rate(double measured, double sigma, const RadarPose& radar, double gate = kNoGate) {
     const Expected e = expected_rate(state_, radar);
+    return correct(measured - e.value, e.slope, sigma, gate);
+  }
+
+  bool update_growth(double measured, double sigma, const RadarPose& camera, double gate = kNoGate) {
+    const Expected e = expected_growth(state_, camera);
     return correct(measured - e.value, e.slope, sigma, gate);
   }
 

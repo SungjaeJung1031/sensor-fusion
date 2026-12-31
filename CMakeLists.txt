@@ -33,12 +33,15 @@ add_program(five_radars apps/five_radars.cpp)
 
 add_program(many_cars apps/many_cars.cpp)
 add_program(fuse_camera apps/fuse_camera.cpp)
+add_program(better_distance apps/better_distance.cpp)
 add_program(multi_tracker_test tests/multi_tracker_test.cpp)
 add_test(NAME multi_tracker COMMAND multi_tracker_test)
 
 add_program(judge_cars apps/judge_cars.cpp)
 add_program(car_detector_test tests/car_detector_test.cpp)
 add_test(NAME car_detector COMMAND car_detector_test)
+add_program(car_distance_test tests/car_distance_test.cpp)
+add_test(NAME car_distance COMMAND car_distance_test)
 
 # Running the network needs ONNX Runtime: -DONNXRUNTIME_DIR=/path/to/the/unpacked/release
 set(ONNXRUNTIME_DIR "" CACHE PATH "Unpacked ONNX Runtime release, to build find_cars")

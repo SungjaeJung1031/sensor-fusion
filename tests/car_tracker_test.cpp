@@ -16,7 +16,7 @@ constexpr double kDt = 0.075, kRange = 0.25, kAngle = 0.0175, kRate = 0.15, kAcc
 void slopes() {
   const Vec4 s{14, 9, -3, 7};
   const RadarPose radar{2, -1, 0.4, 5, -2};
-  for (auto expected : {expected_range, expected_angle, expected_rate}) {
+  for (auto expected : {expected_range, expected_angle, expected_rate, expected_growth}) {
     const Expected e = expected(s, radar);
     for (int i = 0; i < 4; ++i) {
       Vec4 up = s, down = s;
