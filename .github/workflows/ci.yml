@@ -30,3 +30,9 @@ jobs:
         run: cmake --build build
       - name: Test
         run: ctest --test-dir build --output-on-failure
+      - name: Build find_cars with ONNX Runtime
+        if: matrix.config.name == 'Release'
+        run: |
+          curl -sSL https://github.com/microsoft/onnxruntime/releases/download/v1.20.1/onnxruntime-linux-x64-1.20.1.tgz | tar xz -C "$RUNNER_TEMP"
+          cmake build -DONNXRUNTIME_DIR="$RUNNER_TEMP/onnxruntime-linux-x64-1.20.1"
+          cmake --build build --target find_cars

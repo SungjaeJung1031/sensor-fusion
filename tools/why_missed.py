@@ -21,7 +21,8 @@ def scan_starts(returns):
     return np.flatnonzero(np.r_[True, (np.diff(returns["time_s"]) != 0) | (np.diff(returns["radar"]) != 0)])
 
 
-def scene(folder, name, trace, count):
+def scene(folder, name, trace):
+    """For every moving car near the own car: time, number of the object, what the radars saw, tracked or not."""
     r, objects, tracks = read(f"{folder}/{name}_returns.csv"), read(f"{folder}/{name}_objects.csv"), read(trace)
     starts = scan_starts(r)
     direction = r["radar_yaw"] + r["angle_rad"]
@@ -49,7 +50,7 @@ def scene(folder, name, trace, count):
             seen = ("enough usable scans" if scans >= ENOUGH else "a few usable scans" if scans else
                     "only ambiguous rates" if np.any(inside & ~clear) else "only returns that seem to stand still" if inside.any()
                     else "no returns")
-            count[seen][bool(tracked)] += 1
+            yield t, int(o["object"]), seen, bool(tracked)
 
 
 if __name__ == "__main__":
@@ -57,6 +58,7 @@ if __name__ == "__main__":
         sys.exit(__doc__)
     total = collections.defaultdict(lambda: {True: 0, False: 0})
     for name, trace in zip(sys.argv[2::2], sys.argv[3::2]):
-        scene(sys.argv[1], name, trace, total)
+        for _, _, seen, tracked in scene(sys.argv[1], name, trace):
+            total[seen][tracked] += 1
     for seen, n in sorted(total.items(), key=lambda kv: -sum(kv[1].values())):
         print(f"{seen:40s} tracked {n[True]:4d} of {n[True] + n[False]:4d}")
